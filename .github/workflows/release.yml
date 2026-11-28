@@ -1,12 +1,9 @@
 name: Release
 
+# releases each pushed version tag: git tag -s v1.2.3 -m v1.2.3 && git push origin v1.2.3
 on:
-  workflow_dispatch:
-    inputs:
-      bump:
-        description: Which part of the version to increase
-        type: choice
-        options: [patch, minor, major]
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: write
@@ -22,17 +19,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Tag
-        run: |
-          last=$(git describe --tags --abbrev=0)
-          IFS=. read -r major minor patch <<< "${last#v}"
-          case "${{ inputs.bump }}" in
-            major) next="v$((major + 1)).0.0" ;;
-            minor) next="v$major.$((minor + 1)).0" ;;
-            patch) next="v$major.$minor.$((patch + 1))" ;;
-          esac
-          git tag "$next"
-          git push origin "$next"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
