@@ -6,6 +6,8 @@
 
 - `-preset go|python|c|cpp|all` selects the sources and docs of a project and skips its build artifacts and caches
 - `-keep` and `-ignore` take file names and globs like `go.mod`, `*.py[cod]`, or `__pycache__`
+- Presets skip generated files, such as protobuf output; `-generated` keeps them
+- `-skiptest` skips test files and directories
 
 ### Breaking
 

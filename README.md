@@ -11,6 +11,7 @@ stdout or a file.
 * Respects `.gitignore` in git work trees
 * Skips binary files and dotfiles (opt in with `-dot`)
 * Presets for Go, Python, C, and C++ projects: sources and docs only, no build artifacts or caches
+* Skips generated files with presets, and test files with `-skiptest`
 * Filters by path, extension, and file size, and can keep only the first lines of each file
 * Clones into a temporary directory with automatic cleanup
 * Dry-run mode and colored logging

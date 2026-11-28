@@ -30,6 +30,8 @@ type catCmd struct {
 	debug     bool
 	tmpClone  bool
 	dotFiles  bool
+	generated bool
+	skipTests bool
 	outFmt    output.Format
 	presets   presets
 	keep      patterns
@@ -48,10 +50,12 @@ func newCat() *catCmd {
 	c.fs.BoolVar(&c.debug, "debug", false, "enable debug logging")
 	c.fs.BoolVar(&c.tmpClone, "tmp", false, "clone into a temporary directory which is deleted after execution")
 	c.fs.BoolVar(&c.dotFiles, "dot", false, "include dotfiles and dot directories")
+	c.fs.BoolVar(&c.generated, "generated", false, "include generated files that presets skip")
+	c.fs.BoolVar(&c.skipTests, "skiptest", false, "skip test files and directories")
 	c.fs.StringVar(&c.outFile, "out", "", "output file without extension")
 	c.fs.StringVar(&c.localDir, "dir", "", "local directory to clone into (defaults to repo name)")
 	c.fs.Var(&c.outFmt, "fmt", "output format: text, jsonl, or md")
-	c.fs.Var(&c.presets, "preset", "presets combined with |: "+strings.Join(preset.Names(), ", "))
+	c.fs.Var(&c.presets, "preset", "presets combined with pipe: "+strings.Join(preset.Names(), ", "))
 	c.fs.Var(&c.keep, "keep", "comma-separated extensions, names, or globs to keep (default: all)")
 	c.fs.Var(&c.ignore, "ignore", "comma-separated names, globs, or paths to ignore")
 	c.fs.Var(&c.only, "only", "comma-separated paths to include")
@@ -135,7 +139,8 @@ func (c *catCmd) cloneDir() string {
 }
 
 // cat opens, filters, reads, and writes the files of the repository.
-// A remote repository is cloned into cloneDir first.
+// A remote repository is cloned into cloneDir first. The generated files
+// that the presets find are dropped, unless -generated is set.
 func (c *catCmd) cat(e *env, cloneDir string) error {
 	r, err := c.open(e, cloneDir)
 	if err != nil {
@@ -143,11 +148,17 @@ func (c *catCmd) cat(e *env, cloneDir string) error {
 	}
 	log.Info("listed repository files", "count", r.Len())
 
-	r = c.fileFilter().Apply(r)
+	p := preset.New(c.presets...)
+	r = c.fileFilter(p).Apply(r)
 	log.Info("files after filters", "count", r.Len())
 
 	loaded := files.Load(r, c.headLines)
 	log.Info("files loaded", "count", len(loaded))
+
+	if !c.generated {
+		loaded = slices.DeleteFunc(loaded, p.Generated)
+		log.Info("files after preset matchers", "count", len(loaded))
+	}
 
 	if err = c.write(e.stdout, loaded); err != nil {
 		return cmd.Errorf(c, "%w", err)
@@ -167,12 +178,16 @@ func (c *catCmd) open(e *env, cloneDir string) (*repo.Repo, error) {
 }
 
 // fileFilter returns the filter that the flags describe. The rules of the
-// presets are added to the -keep and -ignore patterns.
-func (c *catCmd) fileFilter() *filter.Filter {
-	p := preset.New(c.presets...)
+// preset p are added to the -keep and -ignore patterns, and with -skiptest,
+// the patterns of [preset.Tests] are added to -ignore.
+func (c *catCmd) fileFilter(p *preset.Preset) *filter.Filter {
+	ignore := slices.Concat(c.ignore, p.Ignore)
+	if c.skipTests {
+		ignore = append(ignore, preset.Tests()...)
+	}
 	f := filter.New().
 		Only(c.only...).
-		Ignore(slices.Concat(c.ignore, p.Ignore)...).
+		Ignore(ignore...).
 		Keep(slices.Concat(c.keep, p.Keep)...).
 		SizeRange(int64(c.minSize), int64(c.maxSize))
 	if !c.dotFiles {
